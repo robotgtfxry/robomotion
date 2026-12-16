@@ -1,0 +1,225 @@
+{
+ "name": "pajak-12",
+ "body": [
+  {
+   "box": [
+    0,
+    0.8,
+    0
+   ],
+   "size": [
+    1.2,
+    0.3,
+    1.2
+   ]
+  },
+  {
+   "line": [
+    [
+     0,
+     0.8,
+     0.6
+    ],
+    [
+     0,
+     0.8,
+     0.9
+    ]
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "name": "PL_biodro",
+   "id": 1,
+   "min": -45,
+   "max": 45,
+   "pos": [
+    0.6,
+    0.8,
+    0.6
+   ],
+   "yaw": -45,
+   "axis": "y",
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "len": 0.4
+  },
+  {
+   "name": "PL_udo",
+   "id": 2,
+   "min": -60,
+   "max": 60,
+   "parent": "PL_biodro",
+   "axis": "z",
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "len": 0.6
+  },
+  {
+   "name": "PL_golen",
+   "id": 3,
+   "min": -60,
+   "max": 60,
+   "parent": "PL_udo",
+   "axis": "z",
+   "dir": [
+    0.25,
+    -1,
+    0
+   ],
+   "len": 0.75,
+   "tip": "ball"
+  },
+  {
+   "name": "PP_biodro",
+   "id": 4,
+   "min": -45,
+   "max": 45,
+   "pos": [
+    -0.6,
+    0.8,
+    0.6
+   ],
+   "yaw": -135,
+   "axis": "y",
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "len": 0.4
+  },
+  {
+   "name": "PP_udo",
+   "id": 5,
+   "min": -60,
+   "max": 60,
+   "parent": "PP_biodro",
+   "axis": "z",
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "len": 0.6
+  },
+  {
+   "name": "PP_golen",
+   "id": 6,
+   "min": -60,
+   "max": 60,
+   "parent": "PP_udo",
+   "axis": "z",
+   "dir": [
+    0.25,
+    -1,
+    0
+   ],
+   "len": 0.75,
+   "tip": "ball"
+  },
+  {
+   "name": "TL_biodro",
+   "id": 7,
+   "min": -45,
+   "max": 45,
+   "pos": [
+    0.6,
+    0.8,
+    -0.6
+   ],
+   "yaw": 45,
+   "axis": "y",
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "len": 0.4
+  },
+  {
+   "name": "TL_udo",
+   "id": 8,
+   "min": -60,
+   "max": 60,
+   "parent": "TL_biodro",
+   "axis": "z",
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "len": 0.6
+  },
+  {
+   "name": "TL_golen",
+   "id": 9,
+   "min": -60,
+   "max": 60,
+   "parent": "TL_udo",
+   "axis": "z",
+   "dir": [
+    0.25,
+    -1,
+    0
+   ],
+   "len": 0.75,
+   "tip": "ball"
+  },
+  {
+   "name": "TP_biodro",
+   "id": 10,
+   "min": -45,
+   "max": 45,
+   "pos": [
+    -0.6,
+    0.8,
+    -0.6
+   ],
+   "yaw": 135,
+   "axis": "y",
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "len": 0.4
+  },
+  {
+   "name": "TP_udo",
+   "id": 11,
+   "min": -60,
+   "max": 60,
+   "parent": "TP_biodro",
+   "axis": "z",
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "len": 0.6
+  },
+  {
+   "name": "TP_golen",
+   "id": 12,
+   "min": -60,
+   "max": 60,
+   "parent": "TP_udo",
+   "axis": "z",
+   "dir": [
+    0.25,
+    -1,
+    0
+   ],
+   "len": 0.75,
+   "tip": "ball"
+  }
+ ]
+}

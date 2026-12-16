@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robomotion – sterowanie 3D</title>
+<style>
+  :root {
+    --bg: #12141a; --panel: #1a1d25; --line: #2a2e3a; --text: #e6e8ee; --dim: #8a90a0;
+    --accent: #ff8a3d; --ok: #3ddc84; --bad: #ff5a5a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { background: #252a36; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a1000; font-weight: 600; }
+  input[type=number], input[type=text], textarea { background: #10121a; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; letter-spacing: .02em; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); display: inline-block; }
+  .dot.on { background: var(--ok); }
+  .sep { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+  label.chk { display: flex; align-items: center; gap: 6px; user-select: none; cursor: pointer; }
+  #status { color: var(--dim); }
+
+  main { display: grid; grid-template-columns: 290px 1fr 320px; min-height: 0; }
+  aside { background: var(--panel); overflow: auto; padding: 12px; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 4px 0 10px; }
+  #view { position: relative; min-width: 0; }
+  #view canvas { display: block; }
+  #hint { position: absolute; left: 12px; bottom: 10px; color: var(--dim); font-size: 12px; pointer-events: none; }
+
+  .joint { padding: 8px; border-radius: 8px; border: 1px solid transparent; margin-bottom: 4px; }
+  .joint.sel { border-color: var(--accent); background: #232733; }
+  .joint .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .joint .name { font-weight: 600; cursor: pointer; }
+  .joint .val { font-variant-numeric: tabular-nums; color: var(--accent); }
+  .joint .off { color: var(--bad); font-size: 11px; margin-left: 6px; }
+  .joint input[type=range] { width: 100%; accent-color: var(--accent); }
+
+  #log { height: calc(100% - 80px); overflow: auto; font: 12px/1.35 ui-monospace, monospace; white-space: pre-wrap;
+    background: #10121a; border: 1px solid var(--line); border-radius: 6px; padding: 8px; color: #b9bfcc; }
+  #log .tx { color: var(--accent); }
+  #cmdform { display: flex; gap: 6px; margin-top: 8px; }
+  #cmdform input { flex: 1; }
+
+  footer { border-top: 1px solid var(--line); padding: 10px 16px; background: var(--panel); }
+  .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .tools input[type=number] { width: 80px; }
+  #frames { display: flex; gap: 6px; overflow-x: auto; min-height: 58px; padding-bottom: 4px; }
+  .frame { flex: 0 0 auto; min-width: 76px; padding: 8px 10px; border-radius: 8px; background: #252a36; border: 1px solid var(--line);
+    cursor: pointer; text-align: center; }
+  .frame b { display: block; font-size: 13px; }
+  .frame span { color: var(--dim); font-size: 12px; }
+  .frame.sel { border-color: var(--accent); }
+  .frame.play { background: #3a2a1c; }
+  .empty { color: var(--dim); align-self: center; }
+  button.rec { color: #ff6b6b; border-color: #5a2a2a; }
+  button.rec.on { background: #ff4040; color: #fff; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .6; } }
+
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; width: min(700px, 90vw); }
+  dialog textarea { width: 100%; height: 300px; font: 12px ui-monospace, monospace; }
+  dialog .tools { justify-content: flex-end; margin: 10px 0 0; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>🤖 Robomotion</h1>
+  <span class="dot" id="dot"></span>
+  <button class="primary" id="btnConnect">Połącz z robotem</button>
+  <span id="status">niepołączony</span>
+  <span class="sep"></span>
+  <label class="chk" title="Każda zmiana na modelu od razu rusza robotem"><input type="checkbox" id="chkLive" checked> Na żywo</label>
+  <label class="chk" title="Model pokazuje pozycję odczytaną z enkoderów robota"><input type="checkbox" id="chkMirror"> Podgląd z enkoderów</label>
+  <span class="sep"></span>
+  <button id="btnTorqueOff" title="Robot luźny – można układać go ręką">Torque OFF (ucz ręką)</button>
+  <button id="btnTorqueOn">Torque ON</button>
+  <button id="btnZero">Wszystko na 0°</button>
+</header>
+
+<main>
+  <aside>
+    <h2>Stawy</h2>
+    <div id="joints"></div>
+  </aside>
+  <div id="view"><div id="hint">Klik i przeciągnij część robota = obrót stawu · Przeciąganie tła = obrót kamery · Kółko = zoom</div></div>
+  <aside>
+    <h2>Konsola robota</h2>
+    <div id="log"></div>
+    <form id="cmdform"><input type="text" id="cmd" placeholder="komenda, np. play dance 0" autocomplete="off"><button>Wyślij</button></form>
+  </aside>
+</main>
+
+<footer>
+  <div class="tools">
+    <strong>Oś czasu</strong>
+    <label>czas dojścia <input type="number" id="ms" value="500" min="0" max="60000" step="50"> ms</label>
+    <button id="btnAdd">+ Dodaj pozę z modelu</button>
+    <button id="btnAddRobot" disabled>+ Dodaj pozę z robota</button>
+    <button id="btnReplace" disabled>Zastąp zaznaczoną</button>
+    <button id="btnDel" disabled>Usuń</button>
+    <button id="btnLeft" disabled>◀</button><button id="btnRight" disabled>▶</button>
+    <span class="sep"></span>
+    <button id="btnPreview">▶ Podgląd</button>
+    <button id="btnPlayRobot" class="primary" disabled>▶ Tańcz na robocie</button>
+    <button id="btnStop">■ Stop</button>
+    <label class="chk"><input type="checkbox" id="chkLoop"> Pętla</label>
+    <span class="sep"></span>
+    <button id="btnExport">Eksport</button>
+    <button id="btnImport">Import</button>
+    <button id="btnClear">Wyczyść</button>
+  </div>
+  <div class="tools" id="recTools">
+    <strong>Nagrywanie ręką</strong>
+    <button id="btnRec" class="rec">● Nagraj ruch ręką</button>
+    <label class="chk" title="Luźny będzie tylko zaznaczony staw, reszta trzyma pozycję"><input type="checkbox" id="chkRecSel"> tylko zaznaczony staw</label>
+    <button id="btnRecStop">■ Koniec nagrania</button>
+    <span class="sep"></span>
+    <button id="btnReplay">▶ Powtórz</button>
+    <button id="btnReplayLoop">🔁 W kółko</button>
+    <label>tempo <select id="selTempo"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.5</option><option>2</option></select></label>
+    <button id="btnRecSave">Zapisz w robocie</button>
+    <span id="recInfo" style="color:var(--dim)"></span>
+  </div>
+  <div id="frames"></div>
+</footer>
+
+<dialog id="dlg">
+  <h3 id="dlgTitle"></h3>
+  <p id="dlgInfo" style="color:var(--dim)"></p>
+  <textarea id="dlgText" spellcheck="false"></textarea>
+  <div class="tools"><button id="dlgCopy">Kopiuj</button><button id="dlgOk" class="primary">OK</button><button id="dlgCancel">Zamknij</button></div>
+</dialog>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------------------------------------------------------------------------
+// Stawy – domyślnie jak w include/config.h. Po połączeniu robot sam je przyśle.
+// ---------------------------------------------------------------------------
+let JOINTS = [
+  { name: 'bark_L',   min: -90, max: 90, online: false },
+  { name: 'lokiec_L', min: -90, max: 90, online: false },
+  { name: 'bark_P',   min: -90, max: 90, online: false },
+  { name: 'lokiec_P', min: -90, max: 90, online: false },
+  { name: 'biodro_L', min: -45, max: 45, online: false },
+  { name: 'kolano_L', min: -60, max: 60, online: false },
+  { name: 'biodro_P', min: -45, max: 45, online: false },
+  { name: 'kolano_P', min: -60, max: 60, online: false },
+];
+const pose = {};            // nazwa -> stopnie
+JOINTS.forEach(j => pose[j.name] = 0);
+
+// Który staw obraca którą część modelu 3D (oś + znak). Dopasuj do swojego robota.
+const MODEL_MAP = {
+  bark_L:   { axis: 'z', sign: +1 },
+  lokiec_L: { axis: 'z', sign: +1 },
+  bark_P:   { axis: 'z', sign: -1 },
+  lokiec_P: { axis: 'z', sign: -1 },
+  biodro_L: { axis: 'x', sign: -1 },
+  kolano_L: { axis: 'x', sign: +1 },
+  biodro_P: { axis: 'x', sign: -1 },
+  kolano_P: { axis: 'x', sign: +1 },
+};
+
+// ---------------------------------------------------------------------------
+// Scena 3D
+// ---------------------------------------------------------------------------
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled = true;
+view.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x12141a);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+camera.position.set(3.5, 3, 7);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.8, 0);
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight(0xdde4ff, 0x30281e, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(4, 8, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color: 0x1c2030, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(12, 24, 0x2c3245, 0x23283a);
+grid.position.y = 0.001;
+scene.add(grid);
+
+const COL_BODY = 0xd8dce6, COL_LIMB = 0x3a4256, COL_JOINT = 0xff8a3d;
+const pickables = [];
+const pivots = {};          // nazwa stawu -> THREE.Group
+
+function mesh(geo, color, joint) {
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: .45, metalness: .15 }));
+  m.castShadow = true;
+  if (joint) { m.userData.joint = joint; pickables.push(m); }
+  return m;
+}
+// Segment kończyny zwisający w dół od punktu obrotu.
+function segment(parent, joint, pos, len, r, color = COL_LIMB) {
+  const pivot = new THREE.Group();
+  pivot.position.copy(pos);
+  parent.add(pivot);
+  const ball = mesh(new THREE.SphereGeometry(r * 1.25, 24, 16), COL_JOINT, joint);
+  pivot.add(ball);
+  const body = mesh(new THREE.CapsuleGeometry(r, len - 2 * r, 8, 16), color, joint);
+  body.position.y = -len / 2;
+  pivot.add(body);
+  pivots[joint] = pivot;
+  return pivot;
+}
+
+const robotRoot = new THREE.Group();
+scene.add(robotRoot);
+const torso = mesh(new THREE.BoxGeometry(1.1, 1.2, 0.55), COL_BODY);
+torso.position.y = 2.25;
+robotRoot.add(torso);
+const pelvis = mesh(new THREE.BoxGeometry(0.9, 0.25, 0.5), COL_LIMB);
+pelvis.position.y = 1.55;
+robotRoot.add(pelvis);
+const head = mesh(new THREE.BoxGeometry(0.6, 0.5, 0.5), COL_BODY);
+head.position.y = 3.15;
+robotRoot.add(head);
+for (const x of [-0.13, 0.13]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 8), new THREE.MeshBasicMaterial({ color: 0x3ddcff }));
+  eye.position.set(x, 3.18, 0.26);
+  robotRoot.add(eye);
+}
+// Lewa strona robota = +x (robot patrzy w stronę kamery).
+for (const [side, sx] of [['L', 1], ['P', -1]]) {
+  const sh = segment(robotRoot, 'bark_' + side, new THREE.Vector3(sx * 0.72, 2.7, 0), 0.75, 0.12);
+  const el = segment(sh, 'lokiec_' + side, new THREE.Vector3(0, -0.75, 0), 0.65, 0.1);
+  const hand = mesh(new THREE.SphereGeometry(0.13, 16, 12), COL_BODY, 'lokiec_' + side);
+  hand.position.y = -0.7;
+  el.add(hand);
+  const hip = segment(robotRoot, 'biodro_' + side, new THREE.Vector3(sx * 0.27, 1.45, 0), 0.65, 0.14);
+  const kn = segment(hip, 'kolano_' + side, new THREE.Vector3(0, -0.65, 0), 0.62, 0.12);
+  const foot = mesh(new THREE.BoxGeometry(0.3, 0.12, 0.5), COL_BODY, 'kolano_' + side);
+  foot.position.set(0, -0.62, 0.08);
+  kn.add(foot);
+}
+
+function applyPoseToModel() {
+  for (const [name, m] of Object.entries(MODEL_MAP)) {
+    const p = pivots[name];
+    if (!p) continue;
+    p.rotation[m.axis] = THREE.MathUtils.degToRad((pose[name] ?? 0) * m.sign);
+  }
+}
+let highlighted = null;
+function highlight(name) {
+  for (const m of pickables) m.material.emissive?.setHex(m.userData.joint === name ? 0x552200 : 0x000000);
+  highlighted = name;
+}
+
+function resize() {
+  const r = view.getBoundingClientRect();
+  renderer.setSize(r.width, r.height);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+// Przeciąganie części robota = obrót stawu
+const ray = new THREE.Raycaster();
+let dragJoint = null;
+renderer.domElement.addEventListener('pointerdown', e => {
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const hit = ray.intersectObjects(pickables)[0];
+  if (!hit) return;
+  dragJoint = hit.object.userData.joint;
+  selectJoint(dragJoint);
+  controls.enabled = false;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!dragJoint) return;
+  setJoint(dragJoint, (pose[dragJoint] ?? 0) + (e.movementX - e.movementY) * 0.5);
+});
+renderer.domElement.addEventListener('pointerup', () => { dragJoint = null; controls.enabled = true; });
+
+// ---------------------------------------------------------------------------
+// Panel stawów
+// ---------------------------------------------------------------------------
+const jointsEl = document.getElementById('joints');
+let selected = null;
+function buildJointPanel() {
+  jointsEl.innerHTML = '';
+  for (const j of JOINTS) {
+    const d = document.createElement('div');
+    d.className = 'joint';
+    d.dataset.name = j.name;
+    d.innerHTML = `<div class="row"><span><span class="name"></span>${j.online || !connected ? '' : '<span class="off">offline</span>'}</span><span class="val"></span></div>
+      <input type="range" min="${j.min}" max="${j.max}" step="0.5">`;
+    d.querySelector('.name').textContent = j.name;
+    const range = d.querySelector('input');
+    range.addEventListener('input', () => setJoint(j.name, +range.value));
+    range.addEventListener('focus', () => selectJoint(j.name));
+    d.querySelector('.name').addEventListener('click', () => selectJoint(j.name));
+    jointsEl.append(d);
+  }
+  refreshJointPanel();
+}
+function refreshJointPanel() {
+  for (const d of jointsEl.children) {
+    const v = pose[d.dataset.name] ?? 0;
+    d.querySelector('input').value = v;
+    d.querySelector('.val').textContent = v.toFixed(1) + '°';
+    d.classList.toggle('sel', d.dataset.name === selected);
+  }
+}
+function selectJoint(name) { selected = name; highlight(name); refreshJointPanel(); }
+
+function jointInfo(name) { return JOINTS.find(j => j.name === name); }
+function setJoint(name, deg, send = true) {
+  const j = jointInfo(name);
+  if (!j) return;
+  pose[name] = Math.min(j.max, Math.max(j.min, deg));
+  applyPoseToModel();
+  refreshJointPanel();
+  if (send) markDirty();
+}
+function setPose(p, send = true, ms = 80) {
+  for (const [k, v] of Object.entries(p)) {
+    const j = jointInfo(k);
+    if (j) pose[k] = Math.min(j.max, Math.max(j.min, v));
+  }
+  applyPoseToModel();
+  refreshJointPanel();
+  if (send) markDirty(ms);
+}
+
+// ---------------------------------------------------------------------------
+// Połączenie z ESP32 przez Web Serial (Chrome / Chromium / Edge)
+// ---------------------------------------------------------------------------
+let port = null, writer = null, reader = null, connected = false;
+const logEl = document.getElementById('log');
+function log(text, cls) {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = text;
+  logEl.append(line);
+  while (logEl.childElementCount > 500) logEl.firstChild.remove();
+  logEl.scrollTop = logEl.scrollHeight;
+}
+async function send(cmd, quiet = false) {
+  if (!writer) return;
+  if (!quiet) log('> ' + cmd, 'tx');
+  await writer.write(cmd + '\n');
+}
+function setConnected(on, text) {
+  connected = on;
+  document.getElementById('dot').classList.toggle('on', on);
+  document.getElementById('status').textContent = text;
+  document.getElementById('btnConnect').textContent = on ? 'Rozłącz' : 'Połącz z robotem';
+  for (const id of ['btnAddRobot', 'btnPlayRobot']) document.getElementById(id).disabled = !on;
+  for (const b of document.querySelectorAll('#recTools button')) b.disabled = !on;
+  buildJointPanel();
+}
+
+async function connect() {
+  if (!('serial' in navigator)) {
+    alert('Ta przeglądarka nie obsługuje Web Serial. Otwórz stronę w Chrome, Chromium albo Edge.');
+    return;
+  }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+  } catch (e) { log('Nie udało się otworzyć portu: ' + e.message); return; }
+  const enc = new TextEncoderStream();
+  enc.readable.pipeTo(port.writable).catch(() => {});
+  writer = enc.writable.getWriter();
+  setConnected(true, 'połączony');
+  readLoop();
+  setTimeout(() => send('joints'), 2500);   // ESP32 zwykle restartuje się przy otwarciu portu
+}
+async function disconnect() {
+  try { await reader?.cancel(); } catch {}
+  try { await writer?.close(); } catch {}
+  try { await port?.close(); } catch {}
+  port = writer = reader = null;
+  setConnected(false, 'niepołączony');
+}
+async function readLoop() {
+  const dec = new TextDecoderStream();
+  port.readable.pipeTo(dec.writable).catch(() => {});
+  reader = dec.readable.getReader();
+  let buf = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        handleLine(buf.slice(0, i).replace(/\r$/, ''));
+        buf = buf.slice(i + 1);
+      }
+    }
+  } catch (e) { log('Błąd odczytu: ' + e.message); }
+  if (connected) disconnect();
+}
+
+let addNextPose = false;
+function handleLine(line) {
+  if (line.startsWith('@JOINTS')) {
+    JOINTS = line.split(' ').slice(1).map(t => {
+      const [name, min, max, on] = t.split(':');
+      return { name, min: +min, max: +max, online: on === '1' };
+    });
+    for (const j of JOINTS) pose[j.name] ??= 0;
+    const on = JOINTS.filter(j => j.online).length;
+    setConnected(true, `połączony · ${on}/${JOINTS.length} serw`);
+    send('getpose', true);
+    return;
+  }
+  if (line.startsWith('@POSE')) {
+    const p = parsePairs(line.split(' ').slice(1));
+    setPose(p, false);
+    if (addNextPose) { addNextPose = false; addFrame(); }
+    return;
+  }
+  if (line.startsWith('Robomotion:')) setTimeout(() => send('joints'), 300);
+  handleRecLine(line);
+  log(line);
+}
+function parsePairs(tokens) {
+  const p = {};
+  for (const t of tokens) {
+    const [k, v] = t.split('=');
+    if (k && v !== undefined && !isNaN(+v)) p[k] = +v;
+  }
+  return p;
+}
+
+// Wysyłanie pozycji na żywo – maks. ~15 razy na sekundę
+let dirty = false, streaming = false, sendMs = 80;
+// ms = czas dojścia; duże skoki (klik w klatkę, „na 0°”) idą wolno, żeby robot nie szarpnął
+function markDirty(ms = 80) { dirty = true; sendMs = Math.max(sendMs, ms); }
+setInterval(() => {
+  if (!dirty || !connected) return;
+  if (!streaming && (!chkLive.checked || chkMirror.checked)) return;
+  dirty = false;
+  const parts = JOINTS.filter(j => j.online).map(j => `${j.name}=${pose[j.name].toFixed(1)}`);
+  if (parts.length) send(`go ${sendMs} ${parts.join(' ')}`, true);
+  sendMs = 80;
+}, 66);
+
+// Podgląd z enkoderów
+setInterval(() => { if (connected && chkMirror.checked && !streaming) send('getpose', true); }, 200);
+
+const chkLive = document.getElementById('chkLive');
+const chkMirror = document.getElementById('chkMirror');
+document.getElementById('btnConnect').onclick = () => connected ? disconnect() : connect();
+document.getElementById('btnTorqueOff').onclick = () => {
+  chkMirror.checked = true;
+  send('torque off');
+};
+document.getElementById('btnTorqueOn').onclick = () => {
+  chkMirror.checked = false;
+  send('torque on');
+  setTimeout(() => send('getpose', true), 300);
+};
+document.getElementById('btnZero').onclick = () => {
+  const p = {};
+  JOINTS.forEach(j => p[j.name] = 0);
+  setPose(p, true, 1200);
+};
+document.getElementById('cmdform').onsubmit = e => {
+  e.preventDefault();
+  const el = document.getElementById('cmd');
+  if (el.value.trim()) send(el.value.trim());
+  el.value = '';
+};
+
+// ---------------------------------------------------------------------------
+// Oś czasu (choreografia)
+// ---------------------------------------------------------------------------
+let frames = JSON.parse(localStorage.getItem('robomotion.frames') || '[]');
+let selFrame = -1;
+const framesEl = document.getElementById('frames');
+const msEl = document.getElementById('ms');
+
+function saveFrames() { localStorage.setItem('robomotion.frames', JSON.stringify(frames)); }
+function renderFrames(playing = -1) {
+  framesEl.innerHTML = '';
+  if (!frames.length) framesEl.innerHTML = '<span class="empty">Ustaw robota (model albo ręką) i kliknij „+ Dodaj pozę”. Kolejne pozy tworzą taniec.</span>';
+  frames.forEach((f, i) => {
+    const d = document.createElement('div');
+    d.className = 'frame' + (i === selFrame ? ' sel' : '') + (i === playing ? ' play' : '');
+    d.innerHTML = `<b>#${i + 1}</b><span>${f.ms} ms</span>`;
+    d.onclick = () => {
+      selFrame = i;
+      msEl.value = f.ms;
+      setPose(f.pose, true, 800);
+      renderFrames();
+    };
+    framesEl.append(d);
+  });
+  for (const id of ['btnReplace', 'btnDel', 'btnLeft', 'btnRight'])
+    document.getElementById(id).disabled = selFrame < 0;
+}
+function addFrame() {
+  const f = { ms: Math.max(0, +msEl.value || 0), pose: { ...pose } };
+  frames.splice(selFrame >= 0 ? selFrame + 1 : frames.length, 0, f);
+  selFrame = selFrame >= 0 ? selFrame + 1 : frames.length - 1;
+  saveFrames();
+  renderFrames();
+  framesEl.lastChild?.scrollIntoView?.({ inline: 'nearest' });
+}
+document.getElementById('btnAdd').onclick = addFrame;
+document.getElementById('btnAddRobot').onclick = () => { addNextPose = true; send('getpose', true); };
+document.getElementById('btnReplace').onclick = () => {
+  frames[selFrame] = { ms: Math.max(0, +msEl.value || 0), pose: { ...pose } };
+  saveFrames(); renderFrames();
+};
+document.getElementById('btnDel').onclick = () => {
+  frames.splice(selFrame, 1);
+  selFrame = Math.min(selFrame, frames.length - 1);
+  saveFrames(); renderFrames();
+};
+function moveFrame(d) {
+  const t = selFrame + d;
+  if (t < 0 || t >= frames.length) return;
+  [frames[selFrame], frames[t]] = [frames[t], frames[selFrame]];
+  selFrame = t;
+  saveFrames(); renderFrames();
+}
+document.getElementById('btnLeft').onclick = () => moveFrame(-1);
+document.getElementById('btnRight').onclick = () => moveFrame(1);
+document.getElementById('btnClear').onclick = () => {
+  if (frames.length && !confirm('Usunąć wszystkie klatki?')) return;
+  frames = []; selFrame = -1; saveFrames(); renderFrames();
+};
+
+// Odtwarzanie: łagodna interpolacja jak w ESP32; opcjonalnie strumień do robota.
+let playToken = 0;
+async function play(toRobot) {
+  if (!frames.length) return;
+  const token = ++playToken;
+  streaming = toRobot;
+  if (toRobot) chkMirror.checked = false;
+  const loop = document.getElementById('chkLoop').checked;
+  do {
+    for (let i = 0; i < frames.length; i++) {
+      renderFrames(i);
+      const from = { ...pose }, to = { ...pose, ...frames[i].pose }, ms = frames[i].ms;
+      const t0 = performance.now();
+      for (;;) {
+        if (token !== playToken) return;
+        const t = ms ? Math.min(1, (performance.now() - t0) / ms) : 1;
+        const e = 0.5 - 0.5 * Math.cos(Math.PI * t);
+        const p = {};
+        for (const k in to) p[k] = from[k] + (to[k] - from[k]) * e;
+        setPose(p, toRobot);
+        if (t >= 1) break;
+        await new Promise(r => requestAnimationFrame(r));
+      }
+    }
+  } while (loop && token === playToken);
+  streaming = false;
+  renderFrames();
+}
+function stop() { playToken++; streaming = false; renderFrames(); if (connected) send('stop', true); }
+document.getElementById('btnPreview').onclick = () => play(false);
+document.getElementById('btnPlayRobot').onclick = () => play(true);
+document.getElementById('btnStop').onclick = stop;
+
+// Eksport / import w formacie ruchów z src/moves.h:  "<ms> staw=stopnie ..."
+const dlg = document.getElementById('dlg');
+const dlgText = document.getElementById('dlgText');
+let dlgMode = '';
+function framesToText() {
+  return frames.map(f => `${f.ms}  ` + Object.entries(f.pose).map(([k, v]) => `${k}=${(+v).toFixed(1)}`).join(' ')).join('\n');
+}
+document.getElementById('btnExport').onclick = () => {
+  dlgMode = 'export';
+  document.getElementById('dlgTitle').textContent = 'Eksport tańca';
+  document.getElementById('dlgInfo').textContent = 'Wklej ten tekst do src/moves.h jako nowy ruch, np. {"moj_taniec", R"( ... )"}, i wgraj program. Robot zatańczy wtedy sam, bez komputera.';
+  dlgText.value = framesToText();
+  dlg.showModal();
+};
+document.getElementById('btnImport').onclick = () => {
+  dlgMode = 'import';
+  document.getElementById('dlgTitle').textContent = 'Import tańca';
+  document.getElementById('dlgInfo').textContent = 'Wklej ruch z src/moves.h albo wynik komendy „rec show”.';
+  dlgText.value = '';
+  dlg.showModal();
+};
+document.getElementById('dlgCopy').onclick = () => navigator.clipboard.writeText(dlgText.value);
+document.getElementById('dlgCancel').onclick = () => dlg.close();
+document.getElementById('dlgOk').onclick = () => {
+  if (dlgMode === 'import') {
+    const out = [];
+    let cur = { ...pose };
+    for (let line of dlgText.value.split(/[\n;]/)) {
+      line = line.replace(/#.*/, '').trim();
+      if (!line || !/^\d/.test(line)) continue;
+      const [ms, ...rest] = line.split(/\s+/);
+      const p = parsePairs(rest);
+      if ('*' in p) { const v = p['*']; delete p['*']; JOINTS.forEach(j => cur[j.name] = v); }
+      cur = { ...cur, ...p };
+      out.push({ ms: +ms, pose: { ...cur } });
+    }
+    if (out.length) { frames = out; selFrame = -1; saveFrames(); renderFrames(); }
+  }
+  dlg.close();
+};
+
+// ---------------------------------------------------------------------------
+// Nagrywanie ruchu prowadzonego ręką (próbkuje ESP32, strona tylko steruje i podgląda)
+// ---------------------------------------------------------------------------
+const recInfo = document.getElementById('recInfo');
+const btnRec = document.getElementById('btnRec');
+function handleRecLine(line) {
+  if (line.startsWith('Nagrywanie')) { recInfo.textContent = 'przygotuj się…'; chkMirror.checked = true; }
+  else if (/^\s+\d\.\.\.$/.test(line)) recInfo.textContent = 'start za ' + line.trim();
+  else if (line.startsWith('● NAGRYWAM')) { recInfo.textContent = 'NAGRYWAM – ruszaj robotem'; btnRec.classList.add('on'); }
+  else if (line.startsWith('■ Koniec nagrania')) {
+    btnRec.classList.remove('on');
+    const m = line.match(/([\d.]+) s/);
+    recInfo.textContent = 'nagrano ' + (m ? m[1] + ' s' : '');
+  }
+  else if (line.startsWith('▶ Odtwarzam')) { recInfo.textContent = 'odtwarzam…'; chkMirror.checked = true; }
+  else if (line.startsWith('■ Koniec odtwarzania') || line.startsWith('■ Zatrzymano')) {
+    btnRec.classList.remove('on');
+    recInfo.textContent = 'gotowe';
+    if (line.startsWith('■ Koniec odtwarzania')) { chkMirror.checked = false; send('getpose', true); }
+  }
+  else if (line.startsWith('Nagranie zapisane')) recInfo.textContent = 'zapisane w robocie ✓';
+  else if (line.startsWith('Wczytano nagranie')) recInfo.textContent = line;
+}
+btnRec.onclick = () => {
+  chkLive.checked = false;
+  const only = document.getElementById('chkRecSel').checked && selected;
+  send(only ? `record 25 ${selected}` : 'record 25');
+};
+document.getElementById('btnRecStop').onclick = () => send('record stop');
+const tempo = () => document.getElementById('selTempo').value;
+document.getElementById('btnReplay').onclick = () => send(`replay 1 ${tempo()}`);
+document.getElementById('btnReplayLoop').onclick = () => send(`replay 0 ${tempo()}`);
+document.getElementById('btnRecSave').onclick = () => send('record save');
+
+// Start
+buildJointPanel();
+applyPoseToModel();
+renderFrames();
+resize();
+</script>
+</body>
+</html>

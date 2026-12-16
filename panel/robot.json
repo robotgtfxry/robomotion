@@ -1,0 +1,20 @@
+{
+  "name": "humanoid-8",
+  "body": [
+    {"box": [0, 2.15, 0], "size": [1.1, 1.2, 0.55]},
+    {"box": [0, 1.5, 0],  "size": [0.8, 0.18, 0.45]},
+    {"box": [0, 3.12, 0], "size": [0.55, 0.45, 0.45]},
+    {"line": [[-0.72, 2.7, 0], [0.72, 2.7, 0]]},
+    {"line": [[-0.27, 1.45, 0], [0.27, 1.45, 0]]}
+  ],
+  "joints": [
+    {"name": "bark_L",   "id": 1, "min": -90, "max": 90, "pos": [0.72, 2.7, 0], "axis": "z",  "len": 0.75},
+    {"name": "lokiec_L", "id": 2, "min": -90, "max": 90, "parent": "bark_L",   "axis": "z",  "len": 0.65, "tip": "ball"},
+    {"name": "bark_P",   "id": 3, "min": -90, "max": 90, "pos": [-0.72, 2.7, 0], "axis": "-z", "len": 0.75},
+    {"name": "lokiec_P", "id": 4, "min": -90, "max": 90, "parent": "bark_P",   "axis": "-z", "len": 0.65, "tip": "ball"},
+    {"name": "biodro_L", "id": 5, "min": -45, "max": 45, "pos": [0.27, 1.45, 0], "axis": "-x", "len": 0.65},
+    {"name": "kolano_L", "id": 6, "min": -60, "max": 60, "parent": "biodro_L", "axis": "x",  "len": 0.62, "tip": [0, 0, 0.3]},
+    {"name": "biodro_P", "id": 7, "min": -45, "max": 45, "pos": [-0.27, 1.45, 0], "axis": "-x", "len": 0.65},
+    {"name": "kolano_P", "id": 8, "min": -60, "max": 60, "parent": "biodro_P", "axis": "x",  "len": 0.62, "tip": [0, 0, 0.3]}
+  ]
+}
