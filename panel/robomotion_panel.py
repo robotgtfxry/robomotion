@@ -7,12 +7,15 @@ Wymaga:   pyserial (jest w ~/robomotion/.venv)
 import json
 import math
 import queue
+import shutil
 import socket
+import sys
 import threading
 import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
 
 try:
     import serial
@@ -24,9 +27,23 @@ except ImportError:  # panel działa też bez pyserial (tylko podgląd)
 # ---------------------------------------------------------------------------
 # Model robota: plik JSON (domyślnie panel/robot.json). Opis formatu w README.
 # ---------------------------------------------------------------------------
-DEFAULT_MODEL_FILE = Path(__file__).with_name("robot.json")
-SETTINGS_FILE = Path.home() / ".config" / "robomotion" / "ustawienia.json"
-FRAMES_FILE = Path.home() / ".config" / "robomotion" / "klatki.json"
+CONFIG_DIR = Path.home() / ".config" / "robomotion"
+BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # w .exe: spakowane pliki
+SETTINGS_FILE = CONFIG_DIR / "ustawienia.json"
+FRAMES_FILE = CONFIG_DIR / "klatki.json"
+
+
+def default_model_file():
+    """Ze źródeł: panel/robot.json. W .exe: kopia w folderze użytkownika, żeby dało się ją edytować."""
+    if not getattr(sys, "frozen", False):
+        return BUNDLE_DIR / "robot.json"
+    dst = CONFIG_DIR / "modele"
+    if not (dst / "robot.json").exists():
+        dst.mkdir(parents=True, exist_ok=True)
+        shutil.copy(BUNDLE_DIR / "robot.json", dst / "robot.json")
+        if (BUNDLE_DIR / "przyklady").is_dir():
+            shutil.copytree(BUNDLE_DIR / "przyklady", dst / "przyklady", dirs_exist_ok=True)
+    return dst / "robot.json"
 
 # Paleta i czcionki
 BG, PANEL, FIELD, LINE, TEXT, DIM = "#0c0e11", "#13161b", "#0a0c0f", "#262c35", "#c5ccd6", "#69737f"
@@ -34,6 +51,15 @@ ACCENT, OK, BAD, WARN = "#3fb6e8", "#4cc38a", "#e5534b", "#d4a72c"
 C_BODY, C_LIMB, C_JOINT, C_GRID, C_GRID2 = "#5f6a78", "#aab4c0", "#3fb6e8", "#161a20", "#232932"
 MONO = "DejaVu Sans Mono"
 F, F_B, F_S, F_H = (MONO, 9), (MONO, 9, "bold"), (MONO, 8), (MONO, 11, "bold")
+
+
+def pick_fonts(root):
+    """Pierwsza dostępna czcionka o stałej szerokości (Linux / Windows / macOS)."""
+    global MONO, F, F_B, F_S, F_H
+    have = set(tkfont.families(root))
+    MONO = next((f for f in ("DejaVu Sans Mono", "Consolas", "Cascadia Mono", "Menlo", "Liberation Mono",
+                             "Courier New") if f in have), "Courier")
+    F, F_B, F_S, F_H = (MONO, 9), (MONO, 9, "bold"), (MONO, 8), (MONO, 11, "bold")
 
 # ---------------------------------------------------------------------------
 # Matematyka 3D
@@ -388,7 +414,9 @@ class App:
         self.usb_link, self.wifi_link = SerialLink(), TcpLink()
         self.link = self.usb_link
         self.settings = self.load_settings()
-        self.model_path = Path(self.settings.get("model", DEFAULT_MODEL_FILE))
+        self.model_path = Path(self.settings.get("model") or default_model_file())
+        if not self.model_path.exists():  # np. ustawienia z innego komputera
+            self.model_path = default_model_file()
         self.model = self.read_model(self.model_path) or {"name": "(brak)", "body": [], "joints": []}
         self.joints = self.joints_from_model()
         self.pose = {j["name"]: 0.0 for j in self.joints}
@@ -407,6 +435,7 @@ class App:
         root.title("Robomotion – panel sterowania")
         root.geometry("1400x880")
         root.configure(bg=BG)
+        pick_fonts(root)
         self.setup_style()
         self.build_ui()
         self.build_menu()

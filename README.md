@@ -109,3 +109,17 @@ jest w `panel/przyklady/pajak.json`. W panelu: menu **Robot → Otwórz model ro
 
 Układ: Y w górę, robot patrzy w stronę +Z, jego lewa strona to +X. Jednostki dowolne, kamera dopasowuje się sama.
 Stawy muszą być w pliku po swoim rodzicu. Stawy, których nie ma w modelu, i tak dostają suwak w panelu.
+
+## Panel jako program (.exe) na dowolny komputer
+
+Panel można zbudować jako jeden plik, który działa bez instalowania Pythona:
+
+- **Windows (.exe):** na GitHubie zakładka **Actions → Panel – exe → Run workflow**, a po kilku minutach
+  pobierz `RobomotionPanel-Windows` z sekcji *Artifacts*. Albo wydanie: `git tag v0.1 && git push --tags`
+  i plik pojawi się w **Releases**.
+- **Linux:** to samo (`RobomotionPanel-Linux`), albo lokalnie: `.venv/bin/pip install pyinstaller && .venv/bin/python panel/build_exe.py`
+  → `dist/RobomotionPanel`.
+
+Przy pierwszym uruchomieniu program kopiuje `robot.json` i przykłady do `~/.config/robomotion/modele/`
+(na Windows: `C:\Users\<nazwa>\.config\robomotion\modele\`) – tam je edytujesz.
+Na Windows ESP32 pojawi się jako port `COMx`; może być potrzebny sterownik USB (CH340 / CP210x) dla płytki.
